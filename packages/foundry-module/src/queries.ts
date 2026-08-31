@@ -2051,6 +2051,7 @@ export class QueryHandlers {
       name?: string;
       img?: string;
       system?: Record<string, any>;
+      prototypeToken?: Record<string, any>;
     }>;
   }): Promise<any> {
     const gmCheck = this.validateGMAccess();
