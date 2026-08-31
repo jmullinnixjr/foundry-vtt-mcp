@@ -5481,7 +5481,9 @@ export class FoundryDataAccess {
   /**
    * Validate write operation permissions
    */
-  async validateWritePermissions(operation: 'createActor' | 'modifyScene'): Promise<{
+  async validateWritePermissions(
+    operation: 'createActor' | 'modifyScene' | 'uploadAsset'
+  ): Promise<{
     allowed: boolean;
     reason?: string;
     requiresConfirmation?: boolean;

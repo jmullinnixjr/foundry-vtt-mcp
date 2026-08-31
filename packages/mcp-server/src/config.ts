@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import dotenv from 'dotenv';
+import path from 'path';
 import { getFoundryDataDir, getDefaultComfyUIDir } from './utils/platform.js';
 
 dotenv.config();
@@ -20,6 +21,7 @@ const ConfigSchema = z.object({
     protocol: z.enum(['ws', 'wss']).default('ws'), // Legacy, used only for WebSocket mode
     remoteMode: z.boolean().default(false),
     dataPath: z.string().optional(), // Custom path for generated maps (remote mode)
+    assetUploadRoots: z.array(z.string()).default([]),
     rejectUnauthorized: z.boolean().default(true), // TLS certificate validation
     // WebRTC configuration
     webrtc: z
@@ -73,6 +75,11 @@ const rawConfig = {
     protocol: (process.env.FOUNDRY_PROTOCOL || 'ws') as 'ws' | 'wss',
     remoteMode: process.env.FOUNDRY_REMOTE_MODE === 'true',
     dataPath: process.env.FOUNDRY_DATA_PATH,
+    assetUploadRoots: process.env.FOUNDRY_ASSET_UPLOAD_ROOTS
+      ? process.env.FOUNDRY_ASSET_UPLOAD_ROOTS.split(path.delimiter)
+          .map(root => root.trim())
+          .filter(Boolean)
+      : [],
     rejectUnauthorized: process.env.FOUNDRY_REJECT_UNAUTHORIZED !== 'false',
     webrtc: {
       stunServers: process.env.FOUNDRY_STUN_SERVERS

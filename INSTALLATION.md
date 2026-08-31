@@ -58,7 +58,8 @@ Add this to your Claude Desktop configuration (claude_desktop_config.json) file:
       "args": ["path/to/foundry-vtt-mcp/packages/mcp-server/dist/index.js"],
       "env": {
         "FOUNDRY_HOST": "localhost",
-        "FOUNDRY_PORT": "31415"
+        "FOUNDRY_PORT": "31415",
+        "FOUNDRY_ASSET_UPLOAD_ROOTS": "D:/D&D OS Assets"
       }
     }
   }
@@ -66,6 +67,11 @@ Add this to your Claude Desktop configuration (claude_desktop_config.json) file:
 ```
 
 Starting Claude Desktop will start the MCP Server.
+
+`FOUNDRY_ASSET_UPLOAD_ROOTS` must contain one or more dedicated local directories before
+`upload-asset` can read artwork. Separate multiple roots with `;` on Windows or `:` on
+macOS/Linux. Uploaded PNG, JPEG, and WebP files are limited to 5 MiB and are stored beneath
+`worlds/<current-world-id>/dnd-os-assets`; existing filenames are not overwritten.
 
 ## Part 3: Configuration
 

@@ -63,6 +63,13 @@ export class PermissionManager {
       settingKey: 'allowWriteOperations',
       requiresGM: true,
     },
+    uploadAsset: {
+      name: 'Upload Asset',
+      level: PERMISSION_LEVELS.LOW_RISK,
+      description: 'Upload an image into the current world data directory',
+      settingKey: 'allowWriteOperations',
+      requiresGM: true,
+    },
   };
 
   /**

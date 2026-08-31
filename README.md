@@ -81,7 +81,8 @@ Add this to your Claude Desktop configuration (claude_desktop_config.json) file:
       "args": ["path/to/foundry-vtt-mcp/packages/mcp-server/dist/index.js"],
       "env": {
         "FOUNDRY_HOST": "localhost",
-        "FOUNDRY_PORT": "31415"
+        "FOUNDRY_PORT": "31415",
+        "FOUNDRY_ASSET_UPLOAD_ROOTS": "D:/D&D OS Assets"
       }
     }
   }
@@ -89,6 +90,18 @@ Add this to your Claude Desktop configuration (claude_desktop_config.json) file:
 ```
 
 Starting Claude Desktop will start the MCP Server.
+
+`FOUNDRY_ASSET_UPLOAD_ROOTS` is required before the `upload-asset` tool can read local files.
+Use the platform path-list delimiter to configure more than one dedicated source directory
+(`;` on Windows and `:` on macOS/Linux). Do not configure a home directory or drive root.
+
+### Uploading Actor and Token Artwork
+
+The `upload-asset` tool uploads PNG, JPEG, or WebP files up to 5 MiB from an allowed local
+source directory. Destinations are limited to `general`, `portraits`, and `tokens` beneath
+`worlds/<current-world-id>/dnd-os-assets`. Existing filenames are never overwritten or
+automatically renamed. The tool returns the Foundry-accessible path but does not assign it;
+use `manage-actors` separately to set Actor `img` and/or `prototypeToken.texture.src`.
 
 > **Windows Store / MSIX installs:** If you installed Claude Desktop from the Microsoft Store, it reads its config from a virtualised path, not `%APPDATA%\Claude\`. Edit `claude_desktop_config.json` here instead:
 > `%LOCALAPPDATA%\Packages\<...Claude...>\LocalCache\Roaming\Claude\claude_desktop_config.json`
@@ -174,6 +187,7 @@ Once connected, ask Claude Desktop:
 - **39** dnd5e-add-feature (D&D 5e Only)
 - **40** dnd5e-add-features-from-compendium (D&D 5e Only)
 - **41** manage-actors (create / update / delete actors; update / delete embedded items — any system)
+- **42** upload-asset (upload PNG, JPEG, or WebP artwork from configured local source folders)
 
 ## Settings
 

@@ -24,6 +24,7 @@ import { SceneTools } from './tools/scene.js';
 
 import { ActorCreationTools } from './tools/actor-creation.js';
 import { ActorManagementTools } from './tools/actor-management.js';
+import { UploadAssetTools } from './tools/upload-asset.js';
 
 import { QuestCreationTools } from './tools/quest-creation.js';
 
@@ -1194,6 +1195,11 @@ async function startBackend(): Promise<void> {
 
   const actorCreationTools = new ActorCreationTools({ foundryClient, logger });
   const actorManagementTools = new ActorManagementTools({ foundryClient, logger, systemRegistry });
+  const uploadAssetTools = new UploadAssetTools({
+    foundryClient,
+    logger,
+    allowedRoots: config.foundry.assetUploadRoots,
+  });
 
   const dsa5CharacterCreator = new DSA5CharacterCreator({ foundryClient, logger });
 
@@ -1422,6 +1428,7 @@ async function startBackend(): Promise<void> {
 
     ...actorCreationTools.getToolDefinitions(),
     ...actorManagementTools.getToolDefinitions(),
+    ...uploadAssetTools.getToolDefinitions(),
 
     ...dsa5CharacterCreator.getToolDefinitions(),
 
@@ -1726,6 +1733,11 @@ async function startBackend(): Promise<void> {
 
                 case 'get-available-conditions':
                   result = await tokenManipulationTools.handleGetAvailableConditions(args);
+
+                  break;
+
+                case 'upload-asset':
+                  result = await uploadAssetTools.uploadAsset(args);
 
                   break;
 

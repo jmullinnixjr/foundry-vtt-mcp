@@ -61,7 +61,11 @@ export class FoundryClient {
       );
     }
 
-    this.logger.debug('Sending query to Foundry module', { method, data });
+    const logData =
+      data && typeof data === 'object' && typeof data.imageData === 'string'
+        ? { ...data, imageData: `[base64 omitted: ${data.imageData.length} characters]` }
+        : data;
+    this.logger.debug('Sending query to Foundry module', { method, data: logData });
 
     try {
       const result = await this.connector.query(method, data);

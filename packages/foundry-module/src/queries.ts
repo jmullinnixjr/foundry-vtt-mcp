@@ -108,6 +108,7 @@ export class QueryHandlers {
     CONFIG.queries[`${modulePrefix}.cancel-map-job`] = this.handleCancelMapJob.bind(this);
     CONFIG.queries[`${modulePrefix}.upload-generated-map`] =
       this.handleUploadGeneratedMap.bind(this);
+    CONFIG.queries[`${modulePrefix}.upload-asset`] = this.handleUploadAsset.bind(this);
 
     // Item usage queries
     CONFIG.queries[`${modulePrefix}.useItem`] = this.handleUseItem.bind(this);
@@ -1325,6 +1326,155 @@ export class QueryHandlers {
       console.error(`[${MODULE_ID}] Failed to upload generated map:`, error);
       return {
         error: error.message || 'Failed to upload generated map',
+        success: false,
+      };
+    }
+  }
+
+  /** Upload a validated image into the current world's constrained D&D OS asset folders. */
+  private async handleUploadAsset(data: any): Promise<any> {
+    const MAX_ASSET_BYTES = 5 * 1024 * 1024;
+    const allowedDestinations = new Set(['general', 'portraits', 'tokens']);
+    const allowedMimeTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
+
+    try {
+      const gmCheck = this.validateGMAccess();
+      if (!gmCheck.allowed) return { error: 'Access denied', success: false };
+
+      const permissionCheck = await this.dataAccess.validateWritePermissions('uploadAsset');
+      if (!permissionCheck.allowed) {
+        return {
+          error: permissionCheck.reason || 'Asset uploads are disabled',
+          success: false,
+        };
+      }
+
+      this.dataAccess.validateFoundryState();
+      const destination = data?.destination ?? 'general';
+      if (!allowedDestinations.has(destination)) throw new Error('Invalid asset destination');
+      if (typeof data?.filename !== 'string' || !data.filename) {
+        throw new Error('Filename is required');
+      }
+      if (typeof data?.mimeType !== 'string' || !allowedMimeTypes.has(data.mimeType)) {
+        throw new Error('Only PNG, JPEG, and WebP images are supported');
+      }
+      if (typeof data?.imageData !== 'string' || !data.imageData) {
+        throw new Error('Image data is required');
+      }
+      if (data.imageData.length > Math.ceil(MAX_ASSET_BYTES / 3) * 4) {
+        throw new Error('Asset exceeds the 5 MiB limit');
+      }
+
+      const extension =
+        data.mimeType === 'image/png' ? '.png' : data.mimeType === 'image/jpeg' ? '.jpg' : '.webp';
+      const rawBasename = data.filename.split(/[\\/]/).pop()?.normalize('NFKC') ?? '';
+      const rawStem = rawBasename.replace(/\.[^.]*$/, '');
+      const sanitizedStem = rawStem
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, '-')
+        .replace(/-+/g, '-')
+        .replace(/^[-_.]+|[-_.]+$/g, '');
+      if (!sanitizedStem) throw new Error('Filename is empty after sanitization');
+      const filename = `${sanitizedStem.slice(0, 128 - extension.length)}${extension}`;
+      if (filename !== data.filename) throw new Error('Filename is not safely normalized');
+
+      let byteCharacters: string;
+      try {
+        byteCharacters = atob(data.imageData);
+      } catch {
+        throw new Error('Image data is not valid base64');
+      }
+      if (byteCharacters.length > MAX_ASSET_BYTES) {
+        throw new Error('Asset exceeds the 5 MiB limit');
+      }
+      const bytes = Uint8Array.from(byteCharacters, character => character.charCodeAt(0));
+      const isPng =
+        bytes.length >= 8 &&
+        [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every(
+          (value, index) => bytes[index] === value
+        );
+      const isJpeg =
+        bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+      const isWebp =
+        bytes.length >= 12 &&
+        String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' &&
+        String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP';
+      const detectedMime = isPng
+        ? 'image/png'
+        : isJpeg
+          ? 'image/jpeg'
+          : isWebp
+            ? 'image/webp'
+            : null;
+      if (detectedMime !== data.mimeType) {
+        throw new Error('Declared MIME type does not match image content');
+      }
+
+      const worldId = (game as any).world?.id;
+      if (!worldId) throw new Error('No active world');
+      const basePath = `worlds/${worldId}/dnd-os-assets`;
+      const uploadPath = destination === 'general' ? basePath : `${basePath}/${destination}`;
+      const FilePickerAPI =
+        (globalThis as any).foundry?.applications?.apps?.FilePicker?.implementation ||
+        (globalThis as any).FilePicker;
+      if (!FilePickerAPI) throw new Error('Foundry FilePicker is unavailable');
+      const forgeVTT = (globalThis as any).ForgeVTT;
+      const storageSource = forgeVTT?.usingTheForge ? 'forgevtt' : 'data';
+
+      const ensureDirectory = async (directory: string) => {
+        try {
+          await FilePickerAPI.createDirectory(storageSource, directory);
+        } catch (error: any) {
+          if (!error?.message?.includes('EEXIST') && !error?.message?.includes('already exists')) {
+            throw error;
+          }
+        }
+      };
+      await ensureDirectory(basePath);
+      if (uploadPath !== basePath) await ensureDirectory(uploadPath);
+
+      const listing = await FilePickerAPI.browse(storageSource, uploadPath);
+      const collision = (listing?.files ?? []).some((entry: string) => {
+        const withoutQuery = entry.split(/[?#]/, 1)[0];
+        const encodedName = withoutQuery.split('/').pop() ?? '';
+        try {
+          return decodeURIComponent(encodedName) === filename;
+        } catch {
+          return encodedName === filename;
+        }
+      });
+      if (collision) {
+        return {
+          success: false,
+          code: 'ASSET_EXISTS',
+          error: 'Asset already exists; uploads never overwrite or automatically rename files',
+          path: `${uploadPath}/${filename}`,
+        };
+      }
+
+      const blob = new Blob([bytes], { type: data.mimeType });
+      const file = new File([blob], filename, { type: data.mimeType });
+      const response = await FilePickerAPI.upload(
+        storageSource,
+        uploadPath,
+        file,
+        {},
+        { notify: false }
+      );
+      if (!response?.path || typeof response.path !== 'string') {
+        throw new Error('Foundry did not return an uploaded asset path');
+      }
+
+      return {
+        success: true,
+        path: response.path,
+        filename,
+        mimeType: data.mimeType,
+        size: bytes.length,
+      };
+    } catch (error: any) {
+      return {
+        error: error?.message || 'Failed to upload asset',
         success: false,
       };
     }
