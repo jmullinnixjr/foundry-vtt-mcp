@@ -5954,7 +5954,9 @@ export class FoundryDataAccess {
   /**
    * Validate write operation permissions
    */
-  async validateWritePermissions(operation: 'createActor' | 'modifyScene'): Promise<{
+  async validateWritePermissions(
+    operation: 'createActor' | 'modifyScene' | 'uploadAsset'
+  ): Promise<{
     allowed: boolean;
     reason?: string;
     requiresConfirmation?: boolean;
@@ -11471,7 +11473,13 @@ export class FoundryDataAccess {
    * Merges supplied fields into the actor (top-level keys overwrite).
    */
   async updateActors(
-    updates: Array<{ id: string; name?: string; img?: string; system?: Record<string, any> }>
+    updates: Array<{
+      id: string;
+      name?: string;
+      img?: string;
+      system?: Record<string, any>;
+      prototypeToken?: Record<string, any>;
+    }>
   ): Promise<{ updated: Array<{ id: string; name: string }>; total: number }> {
     const updatedActors: Array<{ id: string; name: string }> = [];
 
@@ -11482,6 +11490,7 @@ export class FoundryDataAccess {
       const patch: Record<string, any> = {};
       if (u.name !== undefined) patch.name = u.name;
       if (u.img !== undefined) patch.img = u.img;
+      if (u.prototypeToken !== undefined) patch.prototypeToken = u.prototypeToken;
       if (u.system !== undefined) {
         // Build a single patch.system nested object so Foundry deep-merges everything
         // in one pass without flat-key vs nested-key conflicts.

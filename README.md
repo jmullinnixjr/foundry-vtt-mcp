@@ -78,7 +78,10 @@ Add a `foundry-mcp` entry to the `mcpServers` section of your Claude Desktop con
   "mcpServers": {
     "foundry-mcp": {
       "command": "node",
-      "args": ["path/to/foundry-vtt-mcp/packages/mcp-server/dist/index.js"]
+      "args": ["path/to/foundry-vtt-mcp/packages/mcp-server/dist/index.js"],
+      "env": {
+        "FOUNDRY_ASSET_UPLOAD_ROOTS": "D:/D&D OS Assets"
+      }
     }
   }
 }
@@ -91,6 +94,18 @@ No environment variables are needed for a standard setup. `FOUNDRY_PORT` sets th
 `FOUNDRY_BIND_ADDRESS` sets the network interface the server listens on. By default it listens on every interface, so another machine on your network can reach the bridge. If Claude Desktop and the Foundry browser tab are on the same machine, which is the usual setup, set it to `127.0.0.1` and only that machine can connect.
 
 Starting Claude Desktop will start the MCP Server.
+
+`FOUNDRY_ASSET_UPLOAD_ROOTS` is required before the `upload-asset` tool can read local files.
+Use the platform path-list delimiter to configure more than one dedicated source directory
+(`;` on Windows and `:` on macOS/Linux). Do not configure a home directory or drive root.
+
+### Uploading Actor and Token Artwork
+
+The `upload-asset` tool uploads PNG, JPEG, or WebP files up to 5 MiB from an allowed local
+source directory. Destinations are limited to `general`, `portraits`, and `tokens` beneath
+`worlds/<current-world-id>/dnd-os-assets`. Existing filenames are never overwritten or
+automatically renamed. The tool returns the Foundry-accessible path but does not assign it;
+use `manage-actors` separately to set Actor `img` and/or `prototypeToken.texture.src`.
 
 > **Windows Store / MSIX installs:** If you installed Claude Desktop from the Microsoft Store, it reads its config from a virtualised path, not `%APPDATA%\Claude\`. Edit `claude_desktop_config.json` here instead:
 > `%LOCALAPPDATA%\Packages\<...Claude...>\LocalCache\Roaming\Claude\claude_desktop_config.json`
@@ -115,7 +130,7 @@ Once connected, ask Claude Desktop:
 
 ## Features
 
-- **50 MCP Tools** that allow Claude to interact with Foundry
+- **51 MCP Tools** that allow Claude to interact with Foundry
 - **D&D 5e NPC Creation Suite**: Build complete NPCs from prompts — stat block, attacks, saves, auras, and spellcasting
 - **Mongoose Traveller 2e (mgt2e) Support**: Full actor lifecycle — create/update/delete travellers, NPCs, creatures, and spacecraft with skill shorthand normalisation; creature compendium index with characteristic DMs; weapon-trait enum reference
 - **WFRP4e Support**: Character reading plus editing — update characteristics, wounds, skills and careers, and add or remove items on existing actors
@@ -185,6 +200,7 @@ Once connected, ask Claude Desktop:
 - **48** manage-actors (create / update / delete / place actors; update / delete embedded items — any system)
 - **49** wfrp4e-update-actor (WFRP4e Only)
 - **50** wfrp4e-add-items (WFRP4e Only)
+- **51** upload-asset (upload PNG, JPEG, or WebP artwork from configured local source folders)
 
 ## Settings
 

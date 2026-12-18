@@ -7,7 +7,8 @@
         "LOG_LEVEL": "info",
         "FOUNDRY_HOST": "localhost",
         "FOUNDRY_PORT": "31415",
-        "FOUNDRY_NAMESPACE": "/foundry-mcp"
+        "FOUNDRY_NAMESPACE": "/foundry-mcp",
+        "FOUNDRY_ASSET_UPLOAD_ROOTS": "D:/D&D OS Assets"
       }
     }
   }

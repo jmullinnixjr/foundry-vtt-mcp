@@ -113,3 +113,19 @@ describe('manage-actors update-items action', () => {
     expect(query).not.toHaveBeenCalled();
   });
 });
+
+describe('manage-actors update action', () => {
+  it('validates and forwards prototypeToken updates', async () => {
+    const { tools, query } = makeTools();
+    const prototypeToken = { name: 'Updated Token', disposition: -1 };
+
+    await tools.handleManageActors({
+      action: 'update',
+      updates: [{ id: 'actor-1', prototypeToken }],
+    });
+
+    expect(query).toHaveBeenCalledWith('foundry-mcp-bridge.updateActors', {
+      updates: [{ id: 'actor-1', prototypeToken }],
+    });
+  });
+});

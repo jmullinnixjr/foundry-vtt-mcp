@@ -55,7 +55,10 @@ Add a `foundry-mcp` entry to the `mcpServers` section of your Claude Desktop con
   "mcpServers": {
     "foundry-mcp": {
       "command": "node",
-      "args": ["path/to/foundry-vtt-mcp/packages/mcp-server/dist/index.js"]
+      "args": ["path/to/foundry-vtt-mcp/packages/mcp-server/dist/index.js"],
+      "env": {
+        "FOUNDRY_ASSET_UPLOAD_ROOTS": "D:/D&D OS Assets"
+      }
     }
   }
 }
@@ -66,6 +69,11 @@ If the file already has content, add the `foundry-mcp` entry inside the existing
 No environment variables are needed for a standard setup. `FOUNDRY_PORT` sets the port the MCP server listens on for the Foundry module, and defaults to `31415`. It is not Foundry's own port (such as `30000`), and the module always connects on `31415`, so leave it unset.
 
 Starting Claude Desktop will start the MCP Server.
+
+`FOUNDRY_ASSET_UPLOAD_ROOTS` must contain one or more dedicated local directories before
+`upload-asset` can read artwork. Separate multiple roots with `;` on Windows or `:` on
+macOS/Linux. Uploaded PNG, JPEG, and WebP files are limited to 5 MiB and are stored beneath
+`worlds/<current-world-id>/dnd-os-assets`; existing filenames are not overwritten.
 
 ## Part 3: Configuration
 
