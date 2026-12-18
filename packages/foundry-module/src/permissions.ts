@@ -70,6 +70,13 @@ export class PermissionManager {
       settingKey: 'allowWriteOperations',
       requiresGM: true,
     },
+    createScene: {
+      name: 'Create Scene',
+      level: PERMISSION_LEVELS.MEDIUM_RISK,
+      description: 'Create a scene from an image already in the world files',
+      settingKey: 'allowWriteOperations',
+      requiresGM: true,
+    },
     uploadAsset: {
       name: 'Upload Asset',
       level: PERMISSION_LEVELS.LOW_RISK,
