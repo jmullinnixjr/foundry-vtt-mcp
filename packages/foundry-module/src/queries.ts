@@ -1,6 +1,7 @@
 import { MODULE_ID } from './constants.js';
 import { FoundryDataAccess } from './data-access.js';
 import { ComfyUIManager } from './comfyui-manager.js';
+import { guardQueryHandler } from './query-guard.js';
 
 export class QueryHandlers {
   public dataAccess: FoundryDataAccess;
@@ -30,6 +31,7 @@ export class QueryHandlers {
 
     // Character/Actor queries
     CONFIG.queries[`${modulePrefix}.getCharacterInfo`] = this.handleGetCharacterInfo.bind(this);
+    CONFIG.queries[`${modulePrefix}.getCharacterEntity`] = this.handleGetCharacterEntity.bind(this);
     CONFIG.queries[`${modulePrefix}.listActors`] = this.handleListActors.bind(this);
 
     // Compendium queries
@@ -43,6 +45,9 @@ export class QueryHandlers {
     CONFIG.queries[`${modulePrefix}.getActiveScene`] = this.handleGetActiveScene.bind(this);
     CONFIG.queries[`${modulePrefix}.list-scenes`] = this.handleListScenes.bind(this);
     CONFIG.queries[`${modulePrefix}.switch-scene`] = this.handleSwitchScene.bind(this);
+    CONFIG.queries[`${modulePrefix}.update-scene-music`] = this.handleUpdateSceneMusic.bind(this);
+    CONFIG.queries[`${modulePrefix}.manage-playlists`] = this.handleManagePlaylists.bind(this);
+    CONFIG.queries[`${modulePrefix}.control-playlist`] = this.handleControlPlaylist.bind(this);
 
     // World queries
     CONFIG.queries[`${modulePrefix}.getWorldInfo`] = this.handleGetWorldInfo.bind(this);
@@ -53,6 +58,8 @@ export class QueryHandlers {
     // Phase 2 & 3: Write operation queries
     CONFIG.queries[`${modulePrefix}.createActorFromCompendium`] =
       this.handleCreateActorFromCompendium.bind(this);
+    CONFIG.queries[`${modulePrefix}.createActorFromData`] =
+      this.handleCreateActorFromData.bind(this);
     CONFIG.queries[`${modulePrefix}.getCompendiumDocumentFull`] =
       this.handleGetCompendiumDocumentFull.bind(this);
     CONFIG.queries[`${modulePrefix}.addActorsToScene`] = this.handleAddActorsToScene.bind(this);
@@ -88,6 +95,9 @@ export class QueryHandlers {
     CONFIG.queries[`${modulePrefix}.findPlayers`] = this.handleFindPlayers.bind(this);
     CONFIG.queries[`${modulePrefix}.findActor`] = this.handleFindActor.bind(this);
 
+    // In-character chat: bubbles, chat-log lines and whispers
+    CONFIG.queries[`${modulePrefix}.createChatMessage`] = this.handleCreateChatMessage.bind(this);
+
     // WFRP4e actor stat-block update
     CONFIG.queries[`${modulePrefix}.updateWfrp4eActor`] = this.handleUpdateWfrp4eActor.bind(this);
     CONFIG.queries[`${modulePrefix}.addWfrp4eItems`] = this.handleAddWfrp4eItems.bind(this);
@@ -108,6 +118,7 @@ export class QueryHandlers {
     CONFIG.queries[`${modulePrefix}.cancel-map-job`] = this.handleCancelMapJob.bind(this);
     CONFIG.queries[`${modulePrefix}.upload-generated-map`] =
       this.handleUploadGeneratedMap.bind(this);
+    CONFIG.queries[`${modulePrefix}.upload-asset`] = this.handleUploadAsset.bind(this);
 
     // Item usage queries
     CONFIG.queries[`${modulePrefix}.useItem`] = this.handleUseItem.bind(this);
@@ -123,6 +134,7 @@ export class QueryHandlers {
     // World-level item CRUD
     CONFIG.queries[`${modulePrefix}.createWorldItems`] = this.handleCreateWorldItems.bind(this);
     CONFIG.queries[`${modulePrefix}.listWorldItems`] = this.handleListWorldItems.bind(this);
+    CONFIG.queries[`${modulePrefix}.getWorldItem`] = this.handleGetWorldItem.bind(this);
     CONFIG.queries[`${modulePrefix}.updateWorldItems`] = this.handleUpdateWorldItems.bind(this);
     CONFIG.queries[`${modulePrefix}.getSystemSchema`] = this.handleGetSystemSchema.bind(this);
 
@@ -132,6 +144,7 @@ export class QueryHandlers {
     CONFIG.queries[`${modulePrefix}.deleteActors`] = this.handleDeleteActors.bind(this);
     CONFIG.queries[`${modulePrefix}.updateActorItems`] = this.handleUpdateActorItems.bind(this);
     CONFIG.queries[`${modulePrefix}.deleteActorItems`] = this.handleDeleteActorItems.bind(this);
+    CONFIG.queries[`${modulePrefix}.manageEffects`] = this.handleManageEffects.bind(this);
 
     // Phase 7: Token manipulation queries
     CONFIG.queries[`${modulePrefix}.move-token`] = this.handleMoveToken.bind(this);
@@ -158,6 +171,14 @@ export class QueryHandlers {
     CONFIG.queries[`${modulePrefix}.addSpellsToActor`] = this.handleAddSpellsToActor.bind(this);
     CONFIG.queries[`${modulePrefix}.addFeaturesFromCompendium`] =
       this.handleAddFeaturesFromCompendium.bind(this);
+
+    // SECURITY: these handlers are reachable by any connected user through Foundry's
+    // User#query, so only accept those calls from a GM. See query-guard.ts.
+    for (const key of Object.keys(CONFIG.queries)) {
+      if (key.startsWith(`${modulePrefix}.`)) {
+        CONFIG.queries[key] = guardQueryHandler(key, CONFIG.queries[key]);
+      }
+    }
   }
 
   /**
@@ -217,6 +238,37 @@ export class QueryHandlers {
     } catch (error) {
       throw new Error(
         `Failed to get character info: ${error instanceof Error ? error.message : 'Unknown error'}`
+      );
+    }
+  }
+
+  /**
+   * Handle character entity request
+   */
+  private async handleGetCharacterEntity(data: {
+    characterIdentifier: string;
+    entityIdentifier: string;
+  }): Promise<any> {
+    try {
+      // SECURITY: Silent GM validation
+      const gmCheck = this.validateGMAccess();
+      if (!gmCheck.allowed) {
+        return { error: 'Access denied', success: false };
+      }
+
+      this.dataAccess.validateFoundryState();
+
+      if (!data.characterIdentifier) {
+        throw new Error('characterIdentifier is required');
+      }
+      if (!data.entityIdentifier) {
+        throw new Error('entityIdentifier is required');
+      }
+
+      return await this.dataAccess.getCharacterEntity(data);
+    } catch (error) {
+      throw new Error(
+        `Failed to get character entity: ${error instanceof Error ? error.message : 'Unknown error'}`
       );
     }
   }
@@ -917,6 +969,24 @@ export class QueryHandlers {
     }
   }
 
+  async handleCreateChatMessage(data: any): Promise<any> {
+    try {
+      // SECURITY: Silent GM validation
+      const gmCheck = this.validateGMAccess();
+      if (!gmCheck.allowed) {
+        return { error: 'Access denied', success: false };
+      }
+
+      this.dataAccess.validateFoundryState();
+
+      return await this.dataAccess.createChatMessage(data);
+    } catch (error) {
+      throw new Error(
+        `Failed to create chat message: ${error instanceof Error ? error.message : 'Unknown error'}`
+      );
+    }
+  }
+
   /**
    * Handle get friendly NPCs request
    */
@@ -1071,6 +1141,114 @@ export class QueryHandlers {
     } catch (error) {
       throw new Error(
         `Failed to switch scene: ${error instanceof Error ? error.message : 'Unknown error'}`
+      );
+    }
+  }
+
+  private async handleCreateActorFromData(data: {
+    actorData: Record<string, unknown>;
+    addToScene?: boolean;
+    updateExisting?: boolean;
+    existingActorIdentifier?: string;
+    preserveItemTypes?: string[];
+    placement?: {
+      type: 'random' | 'grid' | 'center' | 'coordinates';
+      coordinates?: { x: number; y: number }[];
+    };
+  }): Promise<any> {
+    try {
+      // SECURITY: Silent GM validation
+      const gmCheck = this.validateGMAccess();
+      if (!gmCheck.allowed) {
+        return { error: 'Access denied', success: false };
+      }
+
+      this.dataAccess.validateFoundryState();
+
+      if (!data?.actorData || typeof data.actorData !== 'object') {
+        throw new Error('actorData object is required');
+      }
+
+      const requestData: {
+        actorData: Record<string, unknown>;
+        addToScene?: boolean;
+        updateExisting?: boolean;
+        existingActorIdentifier?: string;
+        preserveItemTypes?: string[];
+        placement?: {
+          type: 'random' | 'grid' | 'center' | 'coordinates';
+          coordinates?: { x: number; y: number }[];
+        };
+      } = {
+        actorData: data.actorData,
+        addToScene: data.addToScene ?? false,
+        updateExisting: data.updateExisting ?? false,
+      };
+      if (data.existingActorIdentifier) {
+        requestData.existingActorIdentifier = data.existingActorIdentifier;
+      }
+      if (data.preserveItemTypes?.length) {
+        requestData.preserveItemTypes = data.preserveItemTypes;
+      }
+      if (data.placement) {
+        requestData.placement = data.placement;
+      }
+
+      return await this.dataAccess.createActorFromData(requestData);
+    } catch (error) {
+      throw new Error(
+        `Failed to create actor from data: ${error instanceof Error ? error.message : 'Unknown error'}`
+      );
+    }
+  }
+
+  private async handleUpdateSceneMusic(data: any): Promise<any> {
+    try {
+      const gmCheck = this.validateGMAccess();
+      if (!gmCheck.allowed) {
+        return { error: 'Access denied', success: false };
+      }
+      if (!data?.scene_identifier) {
+        throw new Error('scene_identifier is required');
+      }
+      return await this.dataAccess.updateSceneMusic(data);
+    } catch (error) {
+      throw new Error(
+        `Failed to update scene music: ${error instanceof Error ? error.message : 'Unknown error'}`
+      );
+    }
+  }
+
+  private async handleManagePlaylists(data: any): Promise<any> {
+    try {
+      const gmCheck = this.validateGMAccess();
+      if (!gmCheck.allowed) {
+        return { error: 'Access denied', success: false };
+      }
+      if (!data?.action) {
+        throw new Error('action is required (create | update | delete | describe)');
+      }
+      return await this.dataAccess.managePlaylists(data);
+    } catch (error) {
+      throw new Error(
+        `Failed to manage playlists: ${error instanceof Error ? error.message : 'Unknown error'}`
+      );
+    }
+  }
+
+  private async handleControlPlaylist(data: any): Promise<any> {
+    try {
+      const gmCheck = this.validateGMAccess();
+      if (!gmCheck.allowed) {
+        return { error: 'Access denied', success: false };
+      }
+      if (!data?.playlist || !data?.command) {
+        throw new Error('playlist and command are required');
+      }
+      return await this.dataAccess.controlPlaylist(data);
+    } catch (error) {
+      throw new Error(
+        `Failed to control playlist: ${error instanceof Error ? error.message : 'Unknown error'}`
       );
     }
   }
@@ -1325,6 +1503,155 @@ export class QueryHandlers {
       console.error(`[${MODULE_ID}] Failed to upload generated map:`, error);
       return {
         error: error.message || 'Failed to upload generated map',
+        success: false,
+      };
+    }
+  }
+
+  /** Upload a validated image into the current world's constrained D&D OS asset folders. */
+  private async handleUploadAsset(data: any): Promise<any> {
+    const MAX_ASSET_BYTES = 5 * 1024 * 1024;
+    const allowedDestinations = new Set(['general', 'portraits', 'tokens']);
+    const allowedMimeTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
+
+    try {
+      const gmCheck = this.validateGMAccess();
+      if (!gmCheck.allowed) return { error: 'Access denied', success: false };
+
+      const permissionCheck = await this.dataAccess.validateWritePermissions('uploadAsset');
+      if (!permissionCheck.allowed) {
+        return {
+          error: permissionCheck.reason || 'Asset uploads are disabled',
+          success: false,
+        };
+      }
+
+      this.dataAccess.validateFoundryState();
+      const destination = data?.destination ?? 'general';
+      if (!allowedDestinations.has(destination)) throw new Error('Invalid asset destination');
+      if (typeof data?.filename !== 'string' || !data.filename) {
+        throw new Error('Filename is required');
+      }
+      if (typeof data?.mimeType !== 'string' || !allowedMimeTypes.has(data.mimeType)) {
+        throw new Error('Only PNG, JPEG, and WebP images are supported');
+      }
+      if (typeof data?.imageData !== 'string' || !data.imageData) {
+        throw new Error('Image data is required');
+      }
+      if (data.imageData.length > Math.ceil(MAX_ASSET_BYTES / 3) * 4) {
+        throw new Error('Asset exceeds the 5 MiB limit');
+      }
+
+      const extension =
+        data.mimeType === 'image/png' ? '.png' : data.mimeType === 'image/jpeg' ? '.jpg' : '.webp';
+      const rawBasename = data.filename.split(/[\\/]/).pop()?.normalize('NFKC') ?? '';
+      const rawStem = rawBasename.replace(/\.[^.]*$/, '');
+      const sanitizedStem = rawStem
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, '-')
+        .replace(/-+/g, '-')
+        .replace(/^[-_.]+|[-_.]+$/g, '');
+      if (!sanitizedStem) throw new Error('Filename is empty after sanitization');
+      const filename = `${sanitizedStem.slice(0, 128 - extension.length)}${extension}`;
+      if (filename !== data.filename) throw new Error('Filename is not safely normalized');
+
+      let byteCharacters: string;
+      try {
+        byteCharacters = atob(data.imageData);
+      } catch {
+        throw new Error('Image data is not valid base64');
+      }
+      if (byteCharacters.length > MAX_ASSET_BYTES) {
+        throw new Error('Asset exceeds the 5 MiB limit');
+      }
+      const bytes = Uint8Array.from(byteCharacters, character => character.charCodeAt(0));
+      const isPng =
+        bytes.length >= 8 &&
+        [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every(
+          (value, index) => bytes[index] === value
+        );
+      const isJpeg =
+        bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+      const isWebp =
+        bytes.length >= 12 &&
+        String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' &&
+        String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP';
+      const detectedMime = isPng
+        ? 'image/png'
+        : isJpeg
+          ? 'image/jpeg'
+          : isWebp
+            ? 'image/webp'
+            : null;
+      if (detectedMime !== data.mimeType) {
+        throw new Error('Declared MIME type does not match image content');
+      }
+
+      const worldId = (game as any).world?.id;
+      if (!worldId) throw new Error('No active world');
+      const basePath = `worlds/${worldId}/dnd-os-assets`;
+      const uploadPath = destination === 'general' ? basePath : `${basePath}/${destination}`;
+      const FilePickerAPI =
+        (globalThis as any).foundry?.applications?.apps?.FilePicker?.implementation ||
+        (globalThis as any).FilePicker;
+      if (!FilePickerAPI) throw new Error('Foundry FilePicker is unavailable');
+      const forgeVTT = (globalThis as any).ForgeVTT;
+      const storageSource = forgeVTT?.usingTheForge ? 'forgevtt' : 'data';
+
+      const ensureDirectory = async (directory: string) => {
+        try {
+          await FilePickerAPI.createDirectory(storageSource, directory);
+        } catch (error: any) {
+          if (!error?.message?.includes('EEXIST') && !error?.message?.includes('already exists')) {
+            throw error;
+          }
+        }
+      };
+      await ensureDirectory(basePath);
+      if (uploadPath !== basePath) await ensureDirectory(uploadPath);
+
+      const listing = await FilePickerAPI.browse(storageSource, uploadPath);
+      const collision = (listing?.files ?? []).some((entry: string) => {
+        const withoutQuery = entry.split(/[?#]/, 1)[0];
+        const encodedName = withoutQuery.split('/').pop() ?? '';
+        try {
+          return decodeURIComponent(encodedName) === filename;
+        } catch {
+          return encodedName === filename;
+        }
+      });
+      if (collision) {
+        return {
+          success: false,
+          code: 'ASSET_EXISTS',
+          error: 'Asset already exists; uploads never overwrite or automatically rename files',
+          path: `${uploadPath}/${filename}`,
+        };
+      }
+
+      const blob = new Blob([bytes], { type: data.mimeType });
+      const file = new File([blob], filename, { type: data.mimeType });
+      const response = await FilePickerAPI.upload(
+        storageSource,
+        uploadPath,
+        file,
+        {},
+        { notify: false }
+      );
+      if (!response?.path || typeof response.path !== 'string') {
+        throw new Error('Foundry did not return an uploaded asset path');
+      }
+
+      return {
+        success: true,
+        path: response.path,
+        filename,
+        mimeType: data.mimeType,
+        size: bytes.length,
+      };
+    } catch (error: any) {
+      return {
+        error: error?.message || 'Failed to upload asset',
         success: false,
       };
     }
@@ -1709,6 +2036,27 @@ export class QueryHandlers {
     }
   }
 
+  private async handleGetWorldItem(data: { itemIdentifier: string }): Promise<any> {
+    try {
+      const gmCheck = this.validateGMAccess();
+      if (!gmCheck.allowed) {
+        return { error: 'Access denied', success: false };
+      }
+
+      this.dataAccess.validateFoundryState();
+
+      if (!data?.itemIdentifier) {
+        throw new Error('itemIdentifier is required');
+      }
+
+      return await this.dataAccess.getWorldItem({ itemIdentifier: data.itemIdentifier });
+    } catch (error) {
+      throw new Error(
+        `Failed to get world item: ${error instanceof Error ? error.message : 'Unknown error'}`
+      );
+    }
+  }
+
   private async handleCreateWorldItems(data: {
     items: Array<{
       name: string;
@@ -2051,6 +2399,7 @@ export class QueryHandlers {
       name?: string;
       img?: string;
       system?: Record<string, any>;
+      prototypeToken?: Record<string, any>;
     }>;
   }): Promise<any> {
     const gmCheck = this.validateGMAccess();
@@ -2090,5 +2439,19 @@ export class QueryHandlers {
     if (!gmCheck.allowed) return { error: 'Access denied', success: false };
     this.dataAccess.validateFoundryState();
     return this.dataAccess.deleteActorItems(data.actorIdentifier, data.itemIds);
+  }
+
+  private async handleManageEffects(data: {
+    action: 'create' | 'update' | 'delete';
+    actorIdentifier: string;
+    parentType: 'actor' | 'item';
+    parentItemIdentifier?: string;
+    effectId?: string;
+    effectData?: Record<string, any>;
+  }): Promise<any> {
+    const gmCheck = this.validateGMAccess();
+    if (!gmCheck.allowed) return { error: 'Access denied', success: false };
+    this.dataAccess.validateFoundryState();
+    return this.dataAccess.manageEffects(data);
   }
 }

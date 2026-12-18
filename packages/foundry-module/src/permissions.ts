@@ -42,6 +42,13 @@ export class PermissionManager {
       settingKey: 'allowWriteOperations',
       requiresGM: false,
     },
+    createChatMessage: {
+      name: 'Create Chat Message',
+      level: PERMISSION_LEVELS.LOW_RISK,
+      description: 'Speak lines as actors in bubbles, the chat log, or whispers',
+      settingKey: 'allowWriteOperations',
+      requiresGM: false,
+    },
     bulkOperations: {
       name: 'Bulk Operations',
       level: PERMISSION_LEVELS.MEDIUM_RISK,
@@ -60,6 +67,13 @@ export class PermissionManager {
       name: 'Modify World',
       level: PERMISSION_LEVELS.HIGH_RISK,
       description: 'Modify world settings or structure',
+      settingKey: 'allowWriteOperations',
+      requiresGM: true,
+    },
+    uploadAsset: {
+      name: 'Upload Asset',
+      level: PERMISSION_LEVELS.LOW_RISK,
+      description: 'Upload an image into the current world data directory',
       settingKey: 'allowWriteOperations',
       requiresGM: true,
     },
