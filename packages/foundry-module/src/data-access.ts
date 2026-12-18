@@ -1,6 +1,7 @@
 import { MODULE_ID, ERROR_MESSAGES, TOKEN_DISPOSITIONS } from './constants.js';
 import { permissionManager } from './permissions.js';
 import { transactionManager } from './transaction-manager.js';
+import { applySceneBackground, loadImageDimensions, resolveSceneImagePath } from './scene-utils.js';
 
 // The same five characters foundry.utils.escapeHTML replaces in v14, kept local because
 // that helper isn't confirmed in v13, this module's minimum.
@@ -5955,7 +5956,7 @@ export class FoundryDataAccess {
    * Validate write operation permissions
    */
   async validateWritePermissions(
-    operation: 'createActor' | 'modifyScene' | 'uploadAsset'
+    operation: 'createActor' | 'modifyScene' | 'uploadAsset' | 'createScene'
   ): Promise<{
     allowed: boolean;
     reason?: string;
@@ -7955,6 +7956,86 @@ export class FoundryDataAccess {
         `Failed to switch scene: ${error instanceof Error ? error.message : 'Unknown error'}`
       );
     }
+  }
+
+  /**
+   * Create a Scene whose background is an image already stored in this world's files
+   * (for example a path returned by upload-asset). Width and height come from the image.
+   */
+  async createSceneFromImage(options: {
+    name: string;
+    imagePath: string;
+    gridSize?: number;
+    gridDistance?: number;
+    gridUnits?: string;
+    folderName?: string;
+    activate?: boolean;
+    navigation?: boolean;
+  }): Promise<any> {
+    this.validateFoundryState();
+
+    const name = typeof options.name === 'string' ? options.name.trim() : '';
+    if (!name) throw new Error('name is required');
+    const worldId = (game as any).world?.id;
+    const imagePath = resolveSceneImagePath(options.imagePath, worldId);
+
+    const gridSize = options.gridSize ?? 100;
+    if (!Number.isInteger(gridSize) || gridSize < 50 || gridSize > 300) {
+      throw new Error('gridSize must be a whole number from 50 to 300');
+    }
+    const gridDistance = options.gridDistance ?? 5;
+    if (typeof gridDistance !== 'number' || !(gridDistance > 0)) {
+      throw new Error('gridDistance must be a positive number');
+    }
+    const gridUnits = (options.gridUnits ?? 'ft').trim();
+
+    const scenes = game.scenes?.contents || [];
+    if (scenes.some((scene: any) => scene.name?.toLowerCase() === name.toLowerCase())) {
+      throw new Error(`A scene named "${name}" already exists`);
+    }
+
+    const { width, height } = await loadImageDimensions(imagePath);
+
+    let folderId: string | null = null;
+    const folderName = options.folderName?.trim();
+    if (folderName) {
+      const existing = (game as any).folders?.find(
+        (folder: any) => folder.type === 'Scene' && folder.name === folderName
+      );
+      folderId =
+        existing?.id ??
+        (await (globalThis as any).Folder.create({ name: folderName, type: 'Scene' }))?.id ??
+        null;
+    }
+
+    const scene = await (globalThis as any).Scene.create({
+      name,
+      width,
+      height,
+      padding: 0.25,
+      background: { src: imagePath },
+      grid: { type: 1, size: gridSize, distance: gridDistance, units: gridUnits },
+      navigation: options.navigation ?? true,
+      ...(folderId ? { folder: folderId } : {}),
+    });
+    if (!scene) throw new Error('Foundry did not create the scene');
+
+    await applySceneBackground(scene, imagePath);
+    if (options.activate) await scene.activate();
+
+    return {
+      success: true,
+      sceneId: scene.id,
+      sceneName: scene.name,
+      imagePath,
+      width,
+      height,
+      gridSize,
+      gridDistance,
+      gridUnits,
+      folderId,
+      active: Boolean(options.activate),
+    };
   }
 
   // ===== SCENE MUSIC BINDINGS =====

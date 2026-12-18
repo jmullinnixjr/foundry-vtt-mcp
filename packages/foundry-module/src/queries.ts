@@ -45,6 +45,7 @@ export class QueryHandlers {
     CONFIG.queries[`${modulePrefix}.getActiveScene`] = this.handleGetActiveScene.bind(this);
     CONFIG.queries[`${modulePrefix}.list-scenes`] = this.handleListScenes.bind(this);
     CONFIG.queries[`${modulePrefix}.switch-scene`] = this.handleSwitchScene.bind(this);
+    CONFIG.queries[`${modulePrefix}.create-scene`] = this.handleCreateScene.bind(this);
     CONFIG.queries[`${modulePrefix}.update-scene-music`] = this.handleUpdateSceneMusic.bind(this);
     CONFIG.queries[`${modulePrefix}.manage-playlists`] = this.handleManagePlaylists.bind(this);
     CONFIG.queries[`${modulePrefix}.control-playlist`] = this.handleControlPlaylist.bind(this);
@@ -1145,6 +1146,28 @@ export class QueryHandlers {
     }
   }
 
+  /**
+   * Handle create scene request (scene from an image already in the world files)
+   */
+  private async handleCreateScene(data: any): Promise<any> {
+    try {
+      const gmCheck = this.validateGMAccess();
+      if (!gmCheck.allowed) return { error: 'Access denied', success: false };
+
+      const permissionCheck = await this.dataAccess.validateWritePermissions('createScene');
+      if (!permissionCheck.allowed) {
+        return { error: permissionCheck.reason || 'Scene creation is disabled', success: false };
+      }
+
+      return await this.dataAccess.createSceneFromImage(data ?? {});
+    } catch (error) {
+      return {
+        error: error instanceof Error ? error.message : 'Failed to create scene',
+        success: false,
+      };
+    }
+  }
+
   private async handleCreateActorFromData(data: {
     actorData: Record<string, unknown>;
     addToScene?: boolean;
@@ -1511,7 +1534,7 @@ export class QueryHandlers {
   /** Upload a validated image into the current world's constrained D&D OS asset folders. */
   private async handleUploadAsset(data: any): Promise<any> {
     const MAX_ASSET_BYTES = 5 * 1024 * 1024;
-    const allowedDestinations = new Set(['general', 'portraits', 'tokens']);
+    const allowedDestinations = new Set(['general', 'portraits', 'tokens', 'maps']);
     const allowedMimeTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
     try {

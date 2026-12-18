@@ -6,7 +6,7 @@ import { Logger } from '../logger.js';
 
 export const MAX_ASSET_BYTES = 5 * 1024 * 1024;
 
-export type AssetDestination = 'general' | 'portraits' | 'tokens';
+export type AssetDestination = 'general' | 'portraits' | 'tokens' | 'maps';
 export type SupportedAssetMime = 'image/png' | 'image/jpeg' | 'image/webp';
 
 export interface UploadAssetToolsOptions {
@@ -98,7 +98,7 @@ export class UploadAssetTools {
             },
             destination: {
               type: 'string',
-              enum: ['general', 'portraits', 'tokens'],
+              enum: ['general', 'portraits', 'tokens', 'maps'],
               default: 'general',
               description: 'Constrained folder beneath the current world dnd-os-assets folder.',
             },
@@ -113,7 +113,7 @@ export class UploadAssetTools {
     const { localPath, destination } = z
       .object({
         localPath: z.string().min(1),
-        destination: z.enum(['general', 'portraits', 'tokens']).default('general'),
+        destination: z.enum(['general', 'portraits', 'tokens', 'maps']).default('general'),
       })
       .parse(input);
 
