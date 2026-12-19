@@ -21,9 +21,12 @@ import { CharacterTools } from './tools/character.js';
 import { CompendiumTools } from './tools/compendium.js';
 
 import { SceneTools } from './tools/scene.js';
+import { PlaylistTools } from './tools/playlist.js';
 
 import { ActorCreationTools } from './tools/actor-creation.js';
 import { ActorManagementTools } from './tools/actor-management.js';
+import { EffectManagementTools } from './tools/effect-management.js';
+import { UploadAssetTools } from './tools/upload-asset.js';
 
 import { QuestCreationTools } from './tools/quest-creation.js';
 
@@ -40,10 +43,12 @@ import { MapGenerationTools } from './tools/map-generation.js';
 import { TokenManipulationTools } from './tools/token-manipulation.js';
 
 import { DSA5CharacterCreator } from './systems/dsa5/character-creator.js';
+import { DSA5JsonActorImporter } from './systems/dsa5/json-actor-importer.js';
 
 import { DnD5eAddFeatureTool } from './tools/dnd5e/add-feature.js';
 import { DnD5eNpcTools } from './tools/dnd5e/npc.js';
 import { DnD5eFeaturesFromCompendiumTools } from './tools/dnd5e/features.js';
+import { ChatTools } from './tools/chat.js';
 
 const CONTROL_HOST = '127.0.0.1';
 
@@ -1191,11 +1196,19 @@ async function startBackend(): Promise<void> {
   const compendiumTools = new CompendiumTools({ foundryClient, logger, systemRegistry });
 
   const sceneTools = new SceneTools({ foundryClient, logger });
+  const playlistTools = new PlaylistTools({ foundryClient, logger });
 
   const actorCreationTools = new ActorCreationTools({ foundryClient, logger });
   const actorManagementTools = new ActorManagementTools({ foundryClient, logger, systemRegistry });
+  const effectManagementTools = new EffectManagementTools({ foundryClient, logger });
+  const uploadAssetTools = new UploadAssetTools({
+    foundryClient,
+    logger,
+    allowedRoots: config.foundry.assetUploadRoots,
+  });
 
   const dsa5CharacterCreator = new DSA5CharacterCreator({ foundryClient, logger });
+  const dsa5JsonActorImporter = new DSA5JsonActorImporter({ foundryClient, logger });
 
   const dnd5eAddFeatureTool = new DnD5eAddFeatureTool({ foundryClient, logger });
   const dnd5eNpcTools = new DnD5eNpcTools({ foundryClient, logger });
@@ -1205,6 +1218,8 @@ async function startBackend(): Promise<void> {
   });
 
   const questCreationTools = new QuestCreationTools({ foundryClient, logger });
+
+  const chatTools = new ChatTools({ foundryClient, logger });
 
   const diceRollTools = new DiceRollTools({ foundryClient, logger });
 
@@ -1422,14 +1437,19 @@ async function startBackend(): Promise<void> {
 
     ...actorCreationTools.getToolDefinitions(),
     ...actorManagementTools.getToolDefinitions(),
+    ...effectManagementTools.getToolDefinitions(),
+    ...uploadAssetTools.getToolDefinitions(),
 
     ...dsa5CharacterCreator.getToolDefinitions(),
+    ...dsa5JsonActorImporter.getToolDefinitions(),
 
     ...dnd5eAddFeatureTool.getToolDefinitions(),
     ...dnd5eNpcTools.getToolDefinitions(),
     ...dnd5eFeaturesFromCompendiumTools.getToolDefinitions(),
 
     ...questCreationTools.getToolDefinitions(),
+
+    ...chatTools.getToolDefinitions(),
 
     ...diceRollTools.getToolDefinitions(),
 
@@ -1444,6 +1464,8 @@ async function startBackend(): Promise<void> {
     ...tokenManipulationTools.getToolDefinitions(),
 
     ...mapGenerationTools.getToolDefinitions(),
+
+    ...playlistTools.getToolDefinitions(),
   ];
 
   // Start Foundry connector (owns app port 31415)
@@ -1604,6 +1626,11 @@ async function startBackend(): Promise<void> {
 
                   break;
 
+                case 'manage-effects':
+                  result = await effectManagementTools.handleManageEffects(args);
+
+                  break;
+
                 // DSA5 character creation tools
 
                 case 'create-dsa5-character-from-archetype':
@@ -1613,6 +1640,11 @@ async function startBackend(): Promise<void> {
 
                 case 'list-dsa5-archetypes':
                   result = await dsa5CharacterCreator.handleListArchetypes(args);
+
+                  break;
+
+                case 'import-dsa5-actor-from-json':
+                  result = await dsa5JsonActorImporter.handleImportActorFromJson(args);
 
                   break;
 
@@ -1631,6 +1663,13 @@ async function startBackend(): Promise<void> {
                 case 'dnd5e-add-features-from-compendium':
                   result =
                     await dnd5eFeaturesFromCompendiumTools.handleAddFeaturesFromCompendium(args);
+
+                  break;
+
+                // Chat tools
+
+                case 'create-chat-message':
+                  result = await chatTools.handleCreateChatMessage(args);
 
                   break;
 
@@ -1729,6 +1768,11 @@ async function startBackend(): Promise<void> {
 
                   break;
 
+                case 'upload-asset':
+                  result = await uploadAssetTools.uploadAsset(args);
+
+                  break;
+
                 // Map generation tools
 
                 case 'generate-map':
@@ -1753,6 +1797,23 @@ async function startBackend(): Promise<void> {
 
                 case 'switch-scene':
                   result = await mapGenerationTools.switchScene(args);
+
+                  break;
+
+                // Playlist management tools
+
+                case 'manage-playlists':
+                  result = await playlistTools.handleManagePlaylists(args);
+
+                  break;
+
+                case 'control-playlist':
+                  result = await playlistTools.handleControlPlaylist(args);
+
+                  break;
+
+                case 'update-scene-music':
+                  result = await sceneTools.handleUpdateSceneMusic(args);
 
                   break;
 

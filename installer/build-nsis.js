@@ -84,7 +84,7 @@ function downloadAndExtractNode() {
     console.log(`   🌐 Downloading: ${config.nodeUrl}`);
     try {
       execSync(
-        `powershell -Command "Invoke-WebRequest -Uri '${config.nodeUrl}' -OutFile '${nodeZipPath}'"`,
+        `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Invoke-WebRequest -Uri '${config.nodeUrl}' -OutFile '${nodeZipPath}'"`,
         {
           stdio: 'inherit',
         }
@@ -101,17 +101,43 @@ function downloadAndExtractNode() {
   ensureDir(nodeExtractPath);
 
   try {
-    execSync(
-      `powershell -Command "Expand-Archive -Path '${nodeZipPath}' -DestinationPath '${nodeExtractPath}' -Force"`,
+    // Windows' own tar.exe (bsdtar, Windows 10+) unpacks zips without PowerShell. It is
+    // called by full path because Git for Windows also puts GNU tar on PATH, and GNU tar
+    // can't read zips. Expand-Archive is kept as the fallback: under Windows PowerShell 5.1
+    // it broke on the GitHub windows-2025 runner image from late November 2026 ("Cannot
+    // find an overload for ExtractToDirectory").
+    const systemTar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+    const extractors = [
+      fs.existsSync(systemTar) && {
+        name: 'tar',
+        cmd: `"${systemTar}" -xf "${nodeZipPath}" -C "${nodeExtractPath}"`,
+      },
       {
-        stdio: 'inherit',
-      }
-    );
+        name: 'Expand-Archive',
+        cmd: `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Expand-Archive -Path '${nodeZipPath}' -DestinationPath '${nodeExtractPath}' -Force"`,
+      },
+    ].filter(Boolean);
 
-    const extractedItems = fs.readdirSync(nodeExtractPath);
-    const nodeDir = extractedItems.find(
-      item => item.startsWith('node-') && item.includes('win-x64')
-    );
+    const findNodeDir = () =>
+      fs
+        .readdirSync(nodeExtractPath)
+        .find(item => item.startsWith('node-') && item.includes('win-x64'));
+
+    let nodeDir;
+    for (const { name, cmd } of extractors) {
+      try {
+        execSync(cmd, { stdio: 'inherit' });
+      } catch (error) {
+        console.warn(`   ⚠️  ${name} failed: ${error.message}`);
+        continue;
+      }
+      nodeDir = findNodeDir();
+      if (nodeDir) {
+        console.log(`   ✓ Extracted with ${name}`);
+        break;
+      }
+      console.warn(`   ⚠️  ${name} ran but left no Node.js directory`);
+    }
 
     if (!nodeDir) {
       throw new Error('Node.js directory not found after extraction');
@@ -408,39 +434,6 @@ function copyInstallerFiles() {
   console.log('   ✓ Installer files prepared');
 }
 
-function updateNSISVersion(sourcePath, destPath, version) {
-  // Read the NSIS script
-  let content = fs.readFileSync(sourcePath, 'utf8');
-
-  // Convert version format (remove 'v' prefix if present)
-  const cleanVersion = version.startsWith('v') ? version.slice(1) : version;
-  const versionParts = cleanVersion.split('.');
-
-  // Ensure we have 4 parts for Windows version (e.g., "0.4.9.0")
-  while (versionParts.length < 4) {
-    versionParts.push('0');
-  }
-  const windowsVersion = versionParts.join('.');
-
-  // Update VIProductVersion (needs 4-part version)
-  content = content.replace(/VIProductVersion\s+"[\d.]+"/, `VIProductVersion "${windowsVersion}"`);
-
-  // Update VIAddVersionKey "FileVersion" (needs 4-part version)
-  content = content.replace(
-    /VIAddVersionKey\s+"FileVersion"\s+"[\d.]+"/,
-    `VIAddVersionKey "FileVersion" "${windowsVersion}"`
-  );
-
-  // Update DisplayVersion in registry (can use 3-part version)
-  content = content.replace(
-    /WriteRegStr\s+HKCU\s+"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\FoundryMCPServer"\s+"DisplayVersion"\s+"[\d.]+"/,
-    `WriteRegStr HKCU "Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\FoundryMCPServer" "DisplayVersion" "${cleanVersion}"`
-  );
-
-  // Write the updated content to destination
-  fs.writeFileSync(destPath, content);
-}
-
 function buildInstaller() {
   console.log('🔨 Building NSIS installer...');
 
@@ -470,10 +463,11 @@ function buildInstaller() {
     const beforeFiles = fs.readdirSync(config.outputDir);
     beforeFiles.forEach(file => console.log(`      - ${file}`));
 
-    // Copy NSIS script to output directory and update version numbers
+    // Copy the script locally. VERSION_BASE in the NSIS script is derived from
+    // the /DVERSION value passed to makensis below.
     const nsisScriptLocal = path.join(config.outputDir, 'foundry-mcp-server.nsi');
-    updateNSISVersion(nsisScript, nsisScriptLocal, version);
-    console.log(`   📋 Copied NSIS script with updated version ${version} to working directory`);
+    fs.copyFileSync(nsisScript, nsisScriptLocal);
+    console.log(`   📋 Copied NSIS script; installer version is ${version}`);
 
     // Change to output directory so NSIS can find files
     const originalCwd = process.cwd();

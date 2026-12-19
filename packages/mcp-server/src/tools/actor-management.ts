@@ -144,6 +144,12 @@ export class ActorManagementTools {
                       'Use action:"describe" to get valid field names for the active system.',
                     additionalProperties: true,
                   },
+                  prototypeToken: {
+                    type: 'object',
+                    description:
+                      'Prototype token fields to update, such as name, disposition, texture, sight, or dimensions.',
+                    additionalProperties: true,
+                  },
                 },
                 required: ['id'],
               },
@@ -330,6 +336,7 @@ export class ActorManagementTools {
             name: z.string().optional(),
             img: z.string().optional(),
             system: z.record(z.any()).optional(),
+            prototypeToken: z.record(z.any()).optional(),
           })
         )
         .min(1),
@@ -376,12 +383,24 @@ export class ActorManagementTools {
       actorIdentifier: z.string().min(1),
       itemUpdates: z
         .array(
-          z.object({
-            id: z.string().min(1),
-            name: z.string().optional(),
-            img: z.string().optional(),
-            system: z.record(z.any()).optional(),
-          })
+          z
+            .object({
+              id: z.string().min(1),
+              name: z.string().optional(),
+              img: z.string().optional(),
+              system: z.record(z.any()).optional(),
+              effects: z.unknown().optional(),
+            })
+            .superRefine((update, ctx) => {
+              if (Object.prototype.hasOwnProperty.call(update, 'effects')) {
+                ctx.addIssue({
+                  code: z.ZodIssueCode.custom,
+                  path: ['effects'],
+                  message:
+                    'Item ActiveEffects are not supported by update-items and require dedicated effect management.',
+                });
+              }
+            })
         )
         .min(1),
     });
