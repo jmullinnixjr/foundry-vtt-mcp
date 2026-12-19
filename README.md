@@ -102,10 +102,19 @@ Use the platform path-list delimiter to configure more than one dedicated source
 ### Uploading Actor and Token Artwork
 
 The `upload-asset` tool uploads PNG, JPEG, or WebP files up to 5 MiB from an allowed local
-source directory. Destinations are limited to `general`, `portraits`, and `tokens` beneath
+source directory. Destinations are limited to `general`, `portraits`, `tokens`, and `maps` beneath
 `worlds/<current-world-id>/dnd-os-assets`. Existing filenames are never overwritten or
 automatically renamed. The tool returns the Foundry-accessible path but does not assign it;
 use `manage-actors` separately to set Actor `img` and/or `prototypeToken.texture.src`.
+
+### Creating Scenes from Uploaded Maps
+
+The `create-scene` tool creates a scene whose background is an image already in the current
+world, such as a path returned by `upload-asset` with destination `maps`. The scene's width and
+height are read from the image; set `grid_size` to the pixels per square drawn on the map
+(default 100). It refuses paths outside `worlds/<current-world-id>/` (on The Forge, URLs on
+`assets.forge-vtt.com` inside the same world folder are accepted), refuses duplicate scene names,
+and only activates the scene when `activate` is true. It needs the GM and "Allow Write Operations".
 
 > **Windows Store / MSIX installs:** If you installed Claude Desktop from the Microsoft Store, it reads its config from a virtualised path, not `%APPDATA%\Claude\`. Edit `claude_desktop_config.json` here instead:
 > `%LOCALAPPDATA%\Packages\<...Claude...>\LocalCache\Roaming\Claude\claude_desktop_config.json`
@@ -201,6 +210,7 @@ Once connected, ask Claude Desktop:
 - **49** wfrp4e-update-actor (WFRP4e Only)
 - **50** wfrp4e-add-items (WFRP4e Only)
 - **51** upload-asset (upload PNG, JPEG, or WebP artwork from configured local source folders)
+- **52** create-scene (create a scene from an image already in the world, sized to the image)
 
 ## Settings
 

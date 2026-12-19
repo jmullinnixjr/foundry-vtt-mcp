@@ -72,7 +72,78 @@ export class SceneTools {
           required: ['scene_identifier'],
         },
       },
+      {
+        name: 'create-scene',
+        description:
+          'Create a Foundry scene from an image already in the current world (for example the path ' +
+          'returned by upload-asset with destination "maps"). Width and height are read from the image. ' +
+          'Fails if a scene with the same name exists. Does not activate the scene unless asked.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', description: 'Scene name (must be unique)' },
+            image_path: {
+              type: 'string',
+              description:
+                'Foundry path of the background image inside worlds/<current world>/, as returned by upload-asset',
+            },
+            grid_size: {
+              type: 'integer',
+              default: 100,
+              description: 'Pixels per grid square (50-300). Match the grid drawn on the map.',
+            },
+            grid_distance: { type: 'number', default: 5, description: 'Distance per square' },
+            grid_units: { type: 'string', default: 'ft', description: 'Distance units' },
+            folder: {
+              type: 'string',
+              description: 'Optional scene folder name; created if it does not exist',
+            },
+            activate: {
+              type: 'boolean',
+              default: false,
+              description: 'Activate the scene for players after creating it',
+            },
+            navigation: {
+              type: 'boolean',
+              default: true,
+              description: 'Show the scene in the navigation bar',
+            },
+          },
+          required: ['name', 'image_path'],
+        },
+      },
     ];
+  }
+
+  async handleCreateScene(args: any): Promise<any> {
+    const parsed = z
+      .object({
+        name: z.string().trim().min(1),
+        image_path: z.string().trim().min(1),
+        grid_size: z.number().int().min(50).max(300).default(100),
+        grid_distance: z.number().positive().default(5),
+        grid_units: z.string().trim().min(1).default('ft'),
+        folder: z.string().trim().min(1).optional(),
+        activate: z.boolean().default(false),
+        navigation: z.boolean().default(true),
+      })
+      .parse(args);
+
+    this.logger.info('Creating scene from image', { name: parsed.name });
+    const result = await this.foundryClient.query('foundry-mcp-bridge.create-scene', {
+      name: parsed.name,
+      imagePath: parsed.image_path,
+      gridSize: parsed.grid_size,
+      gridDistance: parsed.grid_distance,
+      gridUnits: parsed.grid_units,
+      ...(parsed.folder ? { folderName: parsed.folder } : {}),
+      activate: parsed.activate,
+      navigation: parsed.navigation,
+    });
+    if (!result?.success) {
+      throw new Error(`Failed to create scene: ${result?.error ?? 'Unknown error'}`);
+    }
+    return result;
   }
 
   async handleGetCurrentScene(args: any): Promise<any> {

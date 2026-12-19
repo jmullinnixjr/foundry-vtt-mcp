@@ -1,5 +1,6 @@
 import { MODULE_ID, CONNECTION_STATES } from './constants.js';
 import { WebRTCConnection, type WebRTCConfig } from './webrtc-connection.js';
+import { applySceneBackground } from './scene-utils.js';
 
 export interface BridgeConfig {
   enabled: boolean;
@@ -343,45 +344,9 @@ export class SocketBridge {
       const scene = await (globalThis as any).Scene.create(sceneData);
       console.log(`[foundry-mcp-bridge] Scene created successfully:`, scene);
 
-      // Set/verify the background image. Foundry v14 removed Scene#background entirely -
-      // the background image now lives on a Level document in the Scene's `levels`
-      // embedded collection instead (see foundry.documents.Level / LevelData#background).
-      // Foundry v13 and earlier still use the flat `background.src` field on the Scene
-      // itself, and some Scene.create() calls there silently fail to persist a nested
-      // `background` payload, so that path is verified and repaired if needed.
+      // Set/verify the background image (Scene on v13, first Level document on v14).
       if (expectedBackgroundSrc) {
-        const foundryGeneration = (globalThis as any).game?.release?.generation ?? 0;
-        if (foundryGeneration >= 14) {
-          try {
-            const existingLevel = (scene as any).levels?.contents?.[0];
-            if (existingLevel) {
-              if (existingLevel.background?.src !== expectedBackgroundSrc) {
-                await existingLevel.update({ background: { src: expectedBackgroundSrc } });
-              }
-            } else {
-              await scene.createEmbeddedDocuments('Level', [
-                { name: 'Base', background: { src: expectedBackgroundSrc } },
-              ]);
-            }
-            console.log(
-              `[foundry-mcp-bridge] Scene background set via Level document (Foundry v${foundryGeneration}).`
-            );
-          } catch (levelError) {
-            console.error(
-              `[foundry-mcp-bridge] Failed to set background via Level document:`,
-              levelError
-            );
-          }
-        } else if (scene.background?.src !== expectedBackgroundSrc) {
-          console.warn(
-            `[foundry-mcp-bridge] Scene background did not persist on create (got "${scene.background?.src}"), repairing via update()...`
-          );
-          await scene.update({ background: { src: expectedBackgroundSrc } });
-          console.log(
-            `[foundry-mcp-bridge] Scene background after repair:`,
-            scene.background?.src
-          );
-        }
+        await applySceneBackground(scene, expectedBackgroundSrc);
       }
 
       if (sceneData.walls && sceneData.walls.length > 0) {

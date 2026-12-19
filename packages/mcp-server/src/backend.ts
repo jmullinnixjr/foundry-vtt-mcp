@@ -1817,6 +1817,11 @@ async function startBackend(): Promise<void> {
 
                   break;
 
+                case 'create-scene':
+                  result = await sceneTools.handleCreateScene(args);
+
+                  break;
+
                 default:
                   throw new Error(`Unknown tool: ${name}`);
               }
