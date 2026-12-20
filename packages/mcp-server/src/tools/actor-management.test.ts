@@ -129,3 +129,22 @@ describe('manage-actors update action', () => {
     });
   });
 });
+
+describe('manage-actors update folder', () => {
+  it('forwards a folder move and null to clear it', async () => {
+    const { tools, query } = makeTools();
+    await tools.handleManageActors({
+      action: 'update',
+      updates: [
+        { id: 'actor-1', folder: 'Christmas' },
+        { id: 'actor-2', folder: null },
+      ],
+    });
+    expect(query).toHaveBeenCalledWith('foundry-mcp-bridge.updateActors', {
+      updates: [
+        { id: 'actor-1', folder: 'Christmas' },
+        { id: 'actor-2', folder: null },
+      ],
+    });
+  });
+});

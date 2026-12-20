@@ -46,6 +46,7 @@ export class QueryHandlers {
     CONFIG.queries[`${modulePrefix}.list-scenes`] = this.handleListScenes.bind(this);
     CONFIG.queries[`${modulePrefix}.switch-scene`] = this.handleSwitchScene.bind(this);
     CONFIG.queries[`${modulePrefix}.create-scene`] = this.handleCreateScene.bind(this);
+    CONFIG.queries[`${modulePrefix}.manage-folders`] = this.handleManageFolders.bind(this);
     CONFIG.queries[`${modulePrefix}.update-scene-music`] = this.handleUpdateSceneMusic.bind(this);
     CONFIG.queries[`${modulePrefix}.manage-playlists`] = this.handleManagePlaylists.bind(this);
     CONFIG.queries[`${modulePrefix}.control-playlist`] = this.handleControlPlaylist.bind(this);
@@ -1163,6 +1164,47 @@ export class QueryHandlers {
     } catch (error) {
       return {
         error: error instanceof Error ? error.message : 'Failed to create scene',
+        success: false,
+      };
+    }
+  }
+
+  /**
+   * Handle folder requests: list, create, and move documents between folders
+   */
+  private async handleManageFolders(data: any): Promise<any> {
+    try {
+      const gmCheck = this.validateGMAccess();
+      if (!gmCheck.allowed) return { error: 'Access denied', success: false };
+
+      const action = data?.action;
+      if (action === 'list') {
+        return { success: true, ...this.dataAccess.listFolders({ type: data?.type }) };
+      }
+
+      const permissionCheck = await this.dataAccess.validateWritePermissions('manageFolders');
+      if (!permissionCheck.allowed) {
+        return { error: permissionCheck.reason || 'Folder changes are disabled', success: false };
+      }
+      if (action === 'create') {
+        return await this.dataAccess.createFolder({
+          name: data?.name,
+          type: data?.type,
+          parent: data?.parent,
+          color: data?.color,
+        });
+      }
+      if (action === 'move') {
+        return await this.dataAccess.moveToFolder({
+          type: data?.type,
+          ids: data?.ids,
+          folder: data?.folder ?? null,
+        });
+      }
+      return { error: `Unknown folder action: ${action}`, success: false };
+    } catch (error) {
+      return {
+        error: error instanceof Error ? error.message : 'Folder operation failed',
         success: false,
       };
     }
@@ -2423,6 +2465,7 @@ export class QueryHandlers {
       img?: string;
       system?: Record<string, any>;
       prototypeToken?: Record<string, any>;
+      folder?: string | null;
     }>;
   }): Promise<any> {
     const gmCheck = this.validateGMAccess();
