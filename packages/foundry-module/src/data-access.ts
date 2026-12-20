@@ -5956,7 +5956,7 @@ export class FoundryDataAccess {
    * Validate write operation permissions
    */
   async validateWritePermissions(
-    operation: 'createActor' | 'modifyScene' | 'uploadAsset' | 'createScene'
+    operation: 'createActor' | 'modifyScene' | 'uploadAsset' | 'createScene' | 'manageFolders'
   ): Promise<{
     allowed: boolean;
     reason?: string;
@@ -7958,6 +7958,156 @@ export class FoundryDataAccess {
     }
   }
 
+  static readonly FOLDER_TYPES = [
+    'Actor',
+    'Item',
+    'Scene',
+    'JournalEntry',
+    'RollTable',
+    'Playlist',
+    'Macro',
+    'Cards',
+  ] as const;
+
+  private assertFolderType(type: string): void {
+    if (!(FoundryDataAccess.FOLDER_TYPES as readonly string[]).includes(type)) {
+      throw new Error(
+        `Unsupported folder type "${type}". Use one of: ${FoundryDataAccess.FOLDER_TYPES.join(', ')}`
+      );
+    }
+  }
+
+  /** Find a folder of the given type by id or exact name; returns null if there is none. */
+  private findFolder(identifier: string, type: string): any | null {
+    const value = identifier.trim();
+    const folders = ((game as any).folders?.contents ?? []).filter((f: any) => f.type === type);
+    const byId = folders.find((f: any) => f.id === value);
+    if (byId) return byId;
+    const byName = folders.filter((f: any) => f.name === value);
+    if (byName.length > 1) {
+      throw new Error(`More than one ${type} folder is named "${value}"; use its id instead`);
+    }
+    return byName[0] ?? null;
+  }
+
+  /** Resolve a folder by id or name, creating a top-level folder when the name is new. */
+  private async resolveFolderId(identifier: string, type: string): Promise<string> {
+    if (typeof identifier !== 'string' || !identifier.trim()) {
+      throw new Error('folder must be a non-empty name or id, or null for no folder');
+    }
+    const existing = this.findFolder(identifier, type);
+    if (existing) return existing.id;
+    const created = await (globalThis as any).Folder.create({ name: identifier.trim(), type });
+    if (!created) throw new Error(`Foundry did not create the ${type} folder`);
+    return created.id;
+  }
+
+  /** List folders, optionally of one document type, with their parent and contents count. */
+  listFolders(params: { type?: string } = {}): {
+    folders: Array<{
+      id: string;
+      name: string;
+      type: string;
+      parentId: string | null;
+      parentName: string | null;
+      depth: number;
+      entries: number;
+    }>;
+  } {
+    this.validateFoundryState();
+    if (params.type) this.assertFolderType(params.type);
+    const folders = ((game as any).folders?.contents ?? []).filter(
+      (f: any) => !params.type || f.type === params.type
+    );
+    return {
+      folders: folders.map((f: any) => ({
+        id: f.id,
+        name: f.name,
+        type: f.type,
+        parentId: f.folder?.id ?? null,
+        parentName: f.folder?.name ?? null,
+        depth: f.depth ?? 1,
+        entries: f.contents?.length ?? 0,
+      })),
+    };
+  }
+
+  /** Create a folder, or return the existing one with the same name, type and parent. */
+  async createFolder(params: {
+    name: string;
+    type: string;
+    parent?: string;
+    color?: string;
+  }): Promise<{
+    success: true;
+    id: string;
+    name: string;
+    type: string;
+    parentId: string | null;
+    existed: boolean;
+  }> {
+    this.validateFoundryState();
+    const name = typeof params.name === 'string' ? params.name.trim() : '';
+    if (!name) throw new Error('name is required');
+    this.assertFolderType(params.type);
+
+    let parentId: string | null = null;
+    if (params.parent) {
+      const parent = this.findFolder(params.parent, params.type);
+      if (!parent) throw new Error(`Parent ${params.type} folder not found: ${params.parent}`);
+      parentId = parent.id;
+    }
+
+    const existing = ((game as any).folders?.contents ?? []).find(
+      (f: any) => f.type === params.type && f.name === name && (f.folder?.id ?? null) === parentId
+    );
+    if (existing) {
+      return { success: true, id: existing.id, name, type: params.type, parentId, existed: true };
+    }
+
+    const folder = await (globalThis as any).Folder.create({
+      name,
+      type: params.type,
+      folder: parentId,
+      ...(params.color ? { color: params.color } : {}),
+    });
+    if (!folder) throw new Error('Foundry did not create the folder');
+    return { success: true, id: folder.id, name, type: params.type, parentId, existed: false };
+  }
+
+  /** Move existing documents of one type into a folder (or out of folders with null). */
+  async moveToFolder(params: {
+    type: string;
+    ids: string[];
+    folder: string | null;
+  }): Promise<{
+    success: true;
+    folderId: string | null;
+    moved: Array<{ id: string; name: string }>;
+  }> {
+    this.validateFoundryState();
+    this.assertFolderType(params.type);
+    if (!Array.isArray(params.ids) || params.ids.length === 0) {
+      throw new Error('ids must list at least one document id');
+    }
+    const collection = (game as any).collections?.get(params.type);
+    if (!collection) throw new Error(`No world collection for ${params.type}`);
+    const docs = params.ids.map(id => {
+      const doc = collection.get(id);
+      if (!doc) throw new Error(`${params.type} not found: ${id}`);
+      return doc;
+    });
+    const folderId =
+      params.folder === null ? null : await this.resolveFolderId(params.folder, params.type);
+    const DocumentClass = collection.documentClass ?? (globalThis as any)[params.type];
+    await DocumentClass.updateDocuments(docs.map((d: any) => ({ _id: d.id, folder: folderId })));
+    return {
+      success: true,
+      folderId,
+      moved: docs.map((d: any) => ({ id: d.id, name: d.name })),
+    };
+  }
+
   /**
    * Create a Scene whose background is an image already stored in this world's files
    * (for example a path returned by upload-asset). Width and height come from the image.
@@ -8021,6 +8171,18 @@ export class FoundryDataAccess {
     if (!scene) throw new Error('Foundry did not create the scene');
 
     await applySceneBackground(scene, imagePath);
+    // The background is applied after creation, so Foundry has not made a thumbnail yet.
+    // Same steps Foundry's own scene config uses; a failure leaves the scene usable.
+    let thumbnail = false;
+    try {
+      const thumbData = await scene.createThumbnail({ img: imagePath });
+      if (thumbData?.thumb) {
+        await scene.update({ thumb: thumbData.thumb });
+        thumbnail = true;
+      }
+    } catch (error) {
+      console.warn(`[${MODULE_ID}] Could not create scene thumbnail`, error);
+    }
     if (options.activate) await scene.activate();
 
     return {
@@ -8034,6 +8196,7 @@ export class FoundryDataAccess {
       gridDistance,
       gridUnits,
       folderId,
+      thumbnail,
       active: Boolean(options.activate),
     };
   }
@@ -11560,6 +11723,7 @@ export class FoundryDataAccess {
       img?: string;
       system?: Record<string, any>;
       prototypeToken?: Record<string, any>;
+      folder?: string | null;
     }>
   ): Promise<{ updated: Array<{ id: string; name: string }>; total: number }> {
     const updatedActors: Array<{ id: string; name: string }> = [];
@@ -11569,6 +11733,9 @@ export class FoundryDataAccess {
       if (!actor) throw new Error(`Actor not found: ${u.id}`);
 
       const patch: Record<string, any> = {};
+      if (u.folder !== undefined) {
+        patch.folder = u.folder === null ? null : await this.resolveFolderId(u.folder, 'Actor');
+      }
       if (u.name !== undefined) patch.name = u.name;
       if (u.img !== undefined) patch.img = u.img;
       if (u.prototypeToken !== undefined) patch.prototypeToken = u.prototypeToken;

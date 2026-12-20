@@ -27,6 +27,7 @@ import { ActorCreationTools } from './tools/actor-creation.js';
 import { ActorManagementTools } from './tools/actor-management.js';
 import { EffectManagementTools } from './tools/effect-management.js';
 import { UploadAssetTools } from './tools/upload-asset.js';
+import { FolderManagementTools } from './tools/folder-management.js';
 
 import { QuestCreationTools } from './tools/quest-creation.js';
 
@@ -1201,6 +1202,7 @@ async function startBackend(): Promise<void> {
   const actorCreationTools = new ActorCreationTools({ foundryClient, logger });
   const actorManagementTools = new ActorManagementTools({ foundryClient, logger, systemRegistry });
   const effectManagementTools = new EffectManagementTools({ foundryClient, logger });
+  const folderManagementTools = new FolderManagementTools({ foundryClient, logger });
   const uploadAssetTools = new UploadAssetTools({
     foundryClient,
     logger,
@@ -1439,6 +1441,7 @@ async function startBackend(): Promise<void> {
     ...actorManagementTools.getToolDefinitions(),
     ...effectManagementTools.getToolDefinitions(),
     ...uploadAssetTools.getToolDefinitions(),
+    ...folderManagementTools.getToolDefinitions(),
 
     ...dsa5CharacterCreator.getToolDefinitions(),
     ...dsa5JsonActorImporter.getToolDefinitions(),
@@ -1770,6 +1773,11 @@ async function startBackend(): Promise<void> {
 
                 case 'upload-asset':
                   result = await uploadAssetTools.uploadAsset(args);
+
+                  break;
+
+                case 'manage-folders':
+                  result = await folderManagementTools.handleManageFolders(args);
 
                   break;
 

@@ -77,6 +77,13 @@ export class PermissionManager {
       settingKey: 'allowWriteOperations',
       requiresGM: true,
     },
+    manageFolders: {
+      name: 'Manage Folders',
+      level: PERMISSION_LEVELS.LOW_RISK,
+      description: 'Create folders and move world documents between folders',
+      settingKey: 'allowWriteOperations',
+      requiresGM: true,
+    },
     uploadAsset: {
       name: 'Upload Asset',
       level: PERMISSION_LEVELS.LOW_RISK,

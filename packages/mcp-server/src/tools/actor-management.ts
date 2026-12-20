@@ -147,8 +147,15 @@ export class ActorManagementTools {
                   prototypeToken: {
                     type: 'object',
                     description:
-                      'Prototype token fields to update, such as name, disposition, texture, sight, or dimensions.',
+                      'Prototype token fields to update, such as name, disposition, texture, sight, or dimensions. ' +
+                      'Set displayName to 30 to show the name on hover (Foundry TOKEN_DISPLAY_MODES).',
                     additionalProperties: true,
+                  },
+                  folder: {
+                    type: ['string', 'null'],
+                    description:
+                      'Move the actor to this Actor folder (name or id; a new name creates a top-level folder). ' +
+                      'null moves it out of any folder.',
                   },
                 },
                 required: ['id'],
@@ -337,6 +344,7 @@ export class ActorManagementTools {
             img: z.string().optional(),
             system: z.record(z.any()).optional(),
             prototypeToken: z.record(z.any()).optional(),
+            folder: z.string().trim().min(1).nullable().optional(),
           })
         )
         .min(1),
