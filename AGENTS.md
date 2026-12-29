@@ -18,3 +18,8 @@ This is James's fork of `adambdooley/foundry-vtt-mcp`. It carries custom feature
 ## Syncing with upstream
 
 Merge `upstream/master` into a `claude/<topic>` branch, keep both sides in conflicts, run `npm run build` and `npm test`, and open a PR into `master` for James to merge.
+
+## Keeping docs current
+
+- **One home per fact.** This file covers how James runs the fork. Link to it from elsewhere instead of copying it.
+- **Docs are part of done.** A pull request that changes how the bridge runs or updates also fixes this file, and the vault's `System/Setup/foundry-bridge.md` through a matching pull request there. If nothing needs changing, write "Docs: none needed" in the description.
